@@ -23,3 +23,11 @@ class MenuService:
             result.append(self._serialize_item(item))
 
         return result
+
+
+    def item_details(self, item_id: int) -> dict:
+        """Return details for a single menu item, or raise LookupError if missing."""
+        item = self.menu_repo.get_item_by_id(item_id)
+        if item is None:
+            raise LookupError(f"Menu item with id {item_id} not found.")
+        return self._serialize_item(item)

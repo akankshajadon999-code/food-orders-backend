@@ -27,3 +27,29 @@ class MenuView(View):
                 {"error": "Internal server error."},
                 status=500,
             )
+
+
+
+class MenuItemDetailView(View):
+    def get(self, request, item_id):
+        try:
+            service = MenuService()
+            item = service.item_details(item_id)
+            return JsonResponse({"item": item}, status=200)
+
+        except LookupError as e:
+            return JsonResponse({"error": str(e)}, status=404)
+
+        except DatabaseError:
+            logger.exception("Database error while fetching menu item %s", item_id)
+            return JsonResponse(
+                {"error": "Database error. Please try again later."},
+                status=500,
+            )
+
+        except Exception:
+            logger.exception("Unexpected error while fetching menu item %s", item_id)
+            return JsonResponse(
+                {"error": "Internal server error."},
+                status=500,
+            )
