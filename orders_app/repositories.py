@@ -1,5 +1,5 @@
 from .models import MenuItems
-
+from .models import Users
 
 class MenuRepository:
   def get_available_items(self):
@@ -8,4 +8,35 @@ class MenuRepository:
   def get_item_by_id(self, item_id):
     return MenuItems.objects.filter(item_id=item_id).first()
 
+
+
+
+
   
+
+
+class UserRepository:
+    def get_all_users(self):
+        return Users.objects.all().order_by("user_id")
+
+    def get_user_by_id(self, user_id: int):
+        return Users.objects.filter(user_id=user_id).first()
+
+    def create_user(self, user_name: str, email: str, address: str, phone_no: str | None = None):
+        return Users.objects.create(
+            user_name=user_name,
+            email=email,
+            address=address,
+            phone_no=phone_no,
+        )
+
+    def update_user(self, user: Users, user_name: str, email: str, address: str, phone_no: str | None = None):
+        user.user_name = user_name
+        user.email = email
+        user.address = address
+        user.phone_no = phone_no
+        user.save()
+        return user
+
+    def delete_user(self, user: Users) -> None:
+        user.delete()
