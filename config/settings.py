@@ -9,6 +9,7 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
+import os
 
 from pathlib import Path
 
@@ -79,7 +80,7 @@ DATABASES = {
         'NAME': 'food_order_db',
         'USER': 'Aman',          # change if your Postgres username is different
         'PASSWORD': '', # put your Postgres password here (or '' if none)
-        'HOST': 'localhost',
+        'HOST': os.getenv('DB_HOST', 'localhost'),
         'PORT': '5432',
         'OPTIONS': {
             'options': '-c search_path=food_order,public'
