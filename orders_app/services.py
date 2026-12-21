@@ -1,5 +1,6 @@
-from .repositories import MenuRepository, UserRepository
+from .repositories import MenuRepository, UserRepository, OrderRepository
 from django.db import IntegrityError
+from decimal import Decimal
 
 
 class MenuService:
@@ -119,5 +120,105 @@ class UserService:
         self.user_repo.delete_user(user)
 
 
-    
+
+
+
+
+
+
+
+
+class OrderService:
+    def __init__(self, order_repo=None, user_repo=None, menu_repo=None):
+        self.order_repo = order_repo or OrderRepository()
+        self.user_repo = user_repo or UserRepository()
+        self.menu_repo = menu_repo or MenuRepository()
+
+    def create_order(self, data):
+        user_id = data.get("user_id")
+        items = data.get("items")
+
+        if not user_id:
+            raise ValueError("'user_id' is required.")
+
+        if not items or not isinstance(items, list):
+            raise ValueError("'items' must be a non-empty list.")
+
+        user = self.user_repo.get_user_by_id(user_id)
+        if not user:
+            raise LookupError(f"User with id {user_id} not found.")
+
+        validated_items = []
+        total_amount = Decimal("0.00")
+
+        for entry in items:
+            item_id = entry.get("item_id")
+            quantity = entry.get("quantity")
+
+            if not item_id or not isinstance(quantity, int) or quantity <= 0:
+                raise ValueError(
+                    "Each item needs a valid 'item_id' and positive integer 'quantity'."
+                )
+
+            menu_item = self.menu_repo.get_item_by_id(item_id)
+            if not menu_item:
+                raise LookupError(f"Menu item with id {item_id} not found.")
+
+            if not menu_item.is_available:
+                raise ValueError(f"'{menu_item.item_name}' is currently unavailable.")
+
+            unit_price = Decimal(str(menu_item.unit_price))
+            total_amount += unit_price * quantity
+
+            validated_items.append((menu_item, quantity, unit_price))
+
+        # Save order and order items directly (without transaction.atomic)
+        order = self.order_repo.create_order(
+            user=user,
+            total_amount=total_amount,
+            status="pending",
+        )
+
+        created_items = [
+            self.order_repo.create_order_item(
+                order=order,
+                menu_item=menu_item,
+                quantity=quantity,
+                unit_price=unit_price,
+            )
+            for menu_item, quantity, unit_price in validated_items
+        ]
+
+        return self._serialize_order(order, created_items)
+
+    def get_order_by_id(self, order_id):
+        order = self.order_repo.get_order_by_id(order_id)
+        if not order:
+            raise LookupError(f"Order with id {order_id} not found.")
+
+        order_items = self.order_repo.get_items_by_order(order)
+        return self._serialize_order(order, order_items)
+
+    def get_completed_payment_count(self):
+        count = self.order_repo.count_completed_payments()
+        return {"completed_payments": count}
+
+    def _serialize_order(self, order, order_items):
+        return {
+            "order_id": order.order_id,
+            "user_id": order.user.user_id,
+            "user_name": order.user.user_name,
+            "status": order.status,
+            "total_amount": float(order.total_amount),
+            "items": [
+                {
+                    "item_id": oi.item.item_id,
+                    "item_name": oi.item.item_name,
+                    "quantity": oi.qty,
+                    "unit_price": float(oi.unit_price),
+                    "subtotal": float(oi.unit_price * oi.qty),
+                }
+                for oi in order_items
+            ],
+        }
     
