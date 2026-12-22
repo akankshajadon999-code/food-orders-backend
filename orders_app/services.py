@@ -1,5 +1,5 @@
 from .repositories import MenuRepository, UserRepository, OrderRepository
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from decimal import Decimal
 
 
@@ -172,22 +172,31 @@ class OrderService:
 
             validated_items.append((menu_item, quantity, unit_price))
 
-        # Save order and order items directly (without transaction.atomic)
-        order = self.order_repo.create_order(
-            user=user,
-            total_amount=total_amount,
-            status="pending",
-        )
-
-        created_items = [
-            self.order_repo.create_order_item(
-                order=order,
-                menu_item=menu_item,
-                quantity=quantity,
-                unit_price=unit_price,
+        with transaction.atomic():
+            order = self.order_repo.create_order(
+                user=user,
+                total_amount=total_amount,
+                status="pending",
             )
-            for menu_item, quantity, unit_price in validated_items
-        ]
+
+            created_items = []
+            for menu_item, quantity, unit_price in validated_items:
+                decremented = self.menu_repo.decrement_stock(
+                    item_id=menu_item.item_id,
+                    quantity=quantity,
+                )
+                if not decremented:
+                    raise ValueError(
+                        f"Insufficient stock for '{menu_item.item_name}'."
+                    )
+
+                order_item = self.order_repo.create_order_item(
+                    order=order,
+                    menu_item=menu_item,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                )
+                created_items.append(order_item)
 
         return self._serialize_order(order, created_items)
 

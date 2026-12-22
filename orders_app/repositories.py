@@ -1,3 +1,4 @@
+from django.db.models import F
 from .models import MenuItems
 from .models import Users
 from .models import Orders
@@ -11,6 +12,19 @@ class MenuRepository:
   def get_item_by_id(self, item_id):
     return MenuItems.objects.filter(item_id=item_id).first()
 
+  def decrement_stock(self, item_id: int, quantity: int) -> bool:
+        """
+        Atomically decrement stock only if enough quantity exists.
+        Returns True if the update succeeded, False if insufficient stock.
+        """
+        updated_rows = MenuItems.objects.filter(
+            item_id=item_id,
+            is_available=True,
+            stock__gte=quantity,  # <-- only matches if enough stock is left
+        ).update(
+            stock=F("stock") - quantity  # <-- SQL does the subtraction directly
+        )
+        return updated_rows == 1
 
 
 
