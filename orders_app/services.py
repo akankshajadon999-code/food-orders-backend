@@ -1,9 +1,12 @@
 from .repositories import MenuRepository, UserRepository, OrderRepository
 from django.db import IntegrityError, transaction
 from decimal import Decimal
-
+from django.core.cache import cache
 
 class MenuService:
+    MENU_CACHE_KEY = "menu:available_items"
+    MENU_CACHE_TTL = 300  # 5 minutes (in seconds)
+
     def __init__(self):
         self.menu_repo = MenuRepository()
 
@@ -16,25 +19,54 @@ class MenuService:
             "is_available": item.is_available,
         }
 
+
     def item_availability(self) -> list[dict]:
         """Return all currently available menu items."""
+        # 1. Check cache first
+        cached_menu = cache.get(self.MENU_CACHE_KEY)
+        if cached_menu is not None:
+            return cached_menu
+
+        # 2. Cache miss -> fetch from DB and build list
         items = self.menu_repo.get_available_items()
 
         result = []
         for item in items:
             result.append(self._serialize_item(item))
 
+        # 3. Save to cache for next time
+        cache.set(self.MENU_CACHE_KEY, result, timeout=self.MENU_CACHE_TTL)
+
         return result
 
 
     def item_details(self, item_id: int) -> dict:
         """Return details for a single menu item, or raise LookupError if missing."""
+        cache_key = f"menu:item:{item_id}"
+
+        # 1. Check cache first
+        cached_item = cache.get(cache_key)
+        if cached_item is not None:
+            # print("CACHE HIT - served from RAM")
+            return cached_item
+
+        # 2. Cache miss -> fetch from DB
+        # print("CACHE MISS - fetching from PostgreSQL")
         item = self.menu_repo.get_item_by_id(item_id)
         if item is None:
             raise LookupError(f"Menu item with id {item_id} not found.")
-        return self._serialize_item(item)
 
+        result = self._serialize_item(item)
 
+        # 3. Save to cache
+        cache.set(cache_key, result, timeout=self.MENU_CACHE_TTL)
+        return result
+
+    def invalidate_menu_cache(self, item_id: int | None = None) -> None:
+        """Call this whenever a menu item is created, updated, or deleted."""
+        cache.delete(self.MENU_CACHE_KEY)
+        if item_id is not None:
+            cache.delete(f"menu:item:{item_id}")
 
 
 
